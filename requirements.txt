@@ -1,0 +1,7 @@
+# Ubuntu 24.04 (Python 3.12/3.13): `pip install openfhe` picks the right wheel.
+# Ubuntu 22.04: replace the line below with  openfhe==1.6.1.0.22.4
+openfhe
+numpy
+mpyc>=0.10
+gmpy2
+matplotlib

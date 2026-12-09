@@ -1,0 +1,72 @@
+# Phase 6 (slide 21) - MPC-based robust selection for Trimmed Mean.
+# Runs under MASCOT (mascot-party.x): malicious security with abort against a
+# DISHONEST MAJORITY, i.e. up to K-1 of the K servers may be corrupted.
+#
+# Compile:  ./compile.py -F 64 trimmed_mean_select <n> <f> <d> <K> <reveal_signs>
+# Inputs:
+#   private  Player-Data/Input-P<k>-0      : beta_k (P*d integers), one file per server k
+#   public   Programs/Public-Input/<name>   : y (P*d masked values, pair-major), read by
+#            EVERY party from its own copy of the bulletin board. If the parties'
+#            copies differ, the MAC check fails when anything is opened -> abort.
+# Pairs are (a, b) with a < b in lexicographic order over the n accepted
+# clients, exactly as itertools.combinations(range(n), 2).
+#
+# Inside MPC:
+#   Delta = y - sum_k beta_k          (masks removed privately)
+#   b     = [Delta > 0]               (comparison bit, u_a > u_b)
+#   rank_i = #{j : i ranks above j}   (ties broken by client index)
+#   s_i   = [f <= rank_i < n - f]     (keep the middle n - 2f values)
+# Only s is opened (and the comparison bits if reveal_signs = 1).
+
+from itertools import combinations
+
+n = int(program.args[1])
+f = int(program.args[2])
+d = int(program.args[3])
+K = int(program.args[4])
+reveal_signs = int(program.args[5]) if len(program.args) > 5 else 0
+
+pairs = list(combinations(range(n), 2))
+P = len(pairs)
+
+# ---- public masked values (every party reads its own copy) ----
+y = cint.Array(P * d)
+
+@for_range_opt(P * d)
+def _(i):
+    y[i] = public_input()
+
+# ---- private inputs: each server k supplies only its own masks ----
+betas = []
+for k in range(K):
+    b_k = sint.Array(P * d)
+    b_k.input_from(k)
+    betas.append(b_k)
+
+# ---- unmask and compare, one pair at a time ----
+gt = sint.Array(P * d)
+
+@for_range_opt(P)
+def _(p):
+    base = p * d
+    delta = y.get_vector(base, d)
+    for b_k in betas:
+        delta = delta - b_k.get_vector(base, d)
+    gt.assign_vector(delta > 0, base)
+
+# ---- ranks and selection bits ----
+rank = [None] * n
+for p, (a, b) in enumerate(pairs):
+    g = gt.get_vector(p * d, d)
+    rank[a] = g if rank[a] is None else rank[a] + g
+    rank[b] = (1 - g) if rank[b] is None else rank[b] + (1 - g)
+
+for i in range(n):
+    s_i = (rank[i] >= f) * (rank[i] < n - f)
+    print_str('S %d ' % i)
+    print_str('%s\n', s_i.reveal())
+
+if reveal_signs:
+    for p, (a, b) in enumerate(pairs):
+        print_str('SIGN %d %d ' % (a, b))
+        print_str('%s\n', gt.get_vector(p * d, d).reveal())

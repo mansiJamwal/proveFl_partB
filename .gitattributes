@@ -1,0 +1,3 @@
+# keep Linux line endings even if the repo is touched from Windows
+* text=auto eol=lf
+*.png binary
